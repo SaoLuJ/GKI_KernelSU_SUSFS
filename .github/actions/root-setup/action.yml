@@ -86,8 +86,27 @@ runs:
           exit 1
         fi
 
-        git clone --no-checkout "$repo" "$directory"
-        git -C "$directory" fetch --depth=1 origin "$expected_commit"
+        # Partial clone: every commit and tree, no historical blobs. A plain
+        # --no-checkout clone pulls the entire history and routinely dies with
+        # "RPC failed; curl 56" on this remote, so filter and retry.
+        clone_ok=0
+        for attempt in 1 2 3; do
+          rm -rf "$directory"
+          if git -c http.postBuffer=524288000 clone \
+               --filter=blob:none --no-checkout "$repo" "$directory"; then
+            clone_ok=1
+            break
+          fi
+          echo "clone attempt ${attempt} failed, retrying in 15s" >&2
+          sleep 15
+        done
+        if [ "$clone_ok" != 1 ]; then
+          echo "ERROR: could not clone $repo after 3 attempts" >&2
+          exit 1
+        fi
+        if ! git -C "$directory" cat-file -e "${expected_commit}^{commit}" 2>/dev/null; then
+          git -C "$directory" fetch --filter=blob:none origin "$expected_commit"
+        fi
         git -C "$directory" checkout --detach "$expected_commit"
         actual_commit="$(git -C "$directory" rev-parse HEAD)"
         if [ "$actual_commit" != "$expected_commit" ]; then
