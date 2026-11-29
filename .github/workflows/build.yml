@@ -177,23 +177,6 @@ jobs:
           python3 "${{ github.workspace }}/.github/scripts/append_fragment.py" \
             "${{ github.workspace }}/.github/fragments/enable-kpm-for-sukisu-ultra.fragment" \
             --dest wild_defconfig.fragment --label enable-kpm-for-sukisu-ultra
-      - name: Align gki_defconfig with KPM selects
-        # KPM now selects KALLSYMS/KALLSYMS_ALL. A symbol that is selected by an
-        # enabled option is dropped by savedefconfig, so the stock line makes
-        # Kleaf's defconfig check fail. Remove it; KPM keeps it enabled anyway.
-        if: inputs.root_flavor == 'sukisu-ultra'
-        shell: bash
-        working-directory: ${{ github.workspace }}/kernel
-        run: |
-          set -euo pipefail
-          KC="SukiSU-Ultra/kernel/Kconfig"
-          DEF="common/arch/arm64/configs/gki_defconfig"
-          [ -f "$KC" ] && [ -f "$DEF" ] || exit 0
-          if grep -q 'select KALLSYMS_ALL' "$KC"; then
-            sed -i '/^CONFIG_KALLSYMS_ALL=y$/d' "$DEF"
-            echo "dropped CONFIG_KALLSYMS_ALL from gki_defconfig (KPM selects it)"
-          fi
-
       - name: Spoof /proc/config.gz With Stock Config
         uses: ./.github/actions/stock-config
         with:
@@ -244,6 +227,28 @@ jobs:
         with:
           flavor: ${{ inputs.root_flavor }}
           commit: ${{ inputs.root_commit }}
+      - name: Align gki_defconfig with KPM selects
+        # KPM now selects KALLSYMS/KALLSYMS_ALL; a selected symbol is dropped by
+        # savedefconfig, so the stock gki_defconfig line makes Kleaf's check fail.
+        # Must run after the root checkout (Kconfig lives there) and before build.
+        if: inputs.root_flavor == 'sukisu-ultra'
+        shell: bash
+        working-directory: ${{ github.workspace }}/kernel
+        run: |
+          set -euo pipefail
+          KC="SukiSU-Ultra/kernel/Kconfig"
+          DEF="common/arch/arm64/configs/gki_defconfig"
+          if [ ! -f "$KC" ] || [ ! -f "$DEF" ]; then
+            echo "::error title=defconfig::missing $KC or $DEF"; exit 1
+          fi
+          if grep -q 'select KALLSYMS_ALL' "$KC"; then
+            sed -i '/^CONFIG_KALLSYMS_ALL=y$/d' "$DEF"
+          fi
+          if grep -q '^CONFIG_KALLSYMS_ALL=y$' "$DEF"; then
+            echo "::error title=defconfig::CONFIG_KALLSYMS_ALL still present"; exit 1
+          fi
+          echo "gki_defconfig aligned: KALLSYMS_ALL now comes from KPM's select"
+
 
       - name: Mark No Root build metadata
         if: inputs.root_flavor == 'none'
