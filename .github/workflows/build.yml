@@ -177,6 +177,23 @@ jobs:
           python3 "${{ github.workspace }}/.github/scripts/append_fragment.py" \
             "${{ github.workspace }}/.github/fragments/enable-kpm-for-sukisu-ultra.fragment" \
             --dest wild_defconfig.fragment --label enable-kpm-for-sukisu-ultra
+      - name: Align gki_defconfig with KPM selects
+        # KPM now selects KALLSYMS/KALLSYMS_ALL. A symbol that is selected by an
+        # enabled option is dropped by savedefconfig, so the stock line makes
+        # Kleaf's defconfig check fail. Remove it; KPM keeps it enabled anyway.
+        if: inputs.root_flavor == 'sukisu-ultra'
+        shell: bash
+        working-directory: ${{ github.workspace }}/kernel
+        run: |
+          set -euo pipefail
+          KC="SukiSU-Ultra/kernel/Kconfig"
+          DEF="common/arch/arm64/configs/gki_defconfig"
+          [ -f "$KC" ] && [ -f "$DEF" ] || exit 0
+          if grep -q 'select KALLSYMS_ALL' "$KC"; then
+            sed -i '/^CONFIG_KALLSYMS_ALL=y$/d' "$DEF"
+            echo "dropped CONFIG_KALLSYMS_ALL from gki_defconfig (KPM selects it)"
+          fi
+
       - name: Spoof /proc/config.gz With Stock Config
         uses: ./.github/actions/stock-config
         with:
