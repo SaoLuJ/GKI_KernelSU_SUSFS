@@ -541,7 +541,7 @@ jobs:
           # hashes below are the only thing keeping the build reproducible.
           KP_VERSION: 'kpm-ci#30'
           KP_SRC: 'https://git.zako.shirkneko.top:20004/shirkneko/SukiSU_KernelPatch_patch/releases/download/kpm-ci'
-          KPIMG_SHA256: '17628747cb6d6f5f8fe70f5cfa733f5089ae090688643f2917357e661ce3c45c'
+          KPIMG_SHA256: 'd7aa1063da5f654f6b4be426ddac82a6ef0fdb35e9ef962b9f7496dec368b283'
           KPTOOLS_SHA256: 'cdd72abca369b8050488ee0ab566e6320cf5f67fc4fa75614c25de47a95dfe41'
           KP_SUPERKEY: ${{ secrets.KP_SUPERKEY || 'K80pro-Nova-KPM-2026-8f3a91c4d5e6b7a2' }}
         run: |
