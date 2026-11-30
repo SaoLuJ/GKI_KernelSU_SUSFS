@@ -556,11 +556,14 @@ jobs:
           curl -fsSL --retry 5 --retry-delay 5 -o "$TMP/kptools" "$KP_SRC/kptools-linux"
           curl -fsSL --retry 5 --retry-delay 5 -o "$TMP/SHA256SUMS" "$KP_SRC/SHA256SUMS" || true
 
-          magic() { head -c4 "$1" | od -An -tx1 | tr -d ' \n'; }
-          for f in kpimg kptools; do
-            [ "$(magic "$TMP/$f")" = "7f454c46" ] || {
-              echo "::error title=kernelpatch::$f is not an ELF binary"; exit 1; }
-          done
+          magic() { head -c4 "$1" | od -An -tx1 | tr -d '[:space:]'; }
+          # kpimg is KernelPatch's own container ("KP1xxx"), not ELF; kptools is ELF.
+          case "$(magic "$TMP/kpimg")" in
+            4b5031*) ;;
+            *) echo "::error title=kernelpatch::kpimg is not a KernelPatch image"; exit 1 ;;
+          esac
+          [ "$(magic "$TMP/kptools")" = "7f454c46" ] || {
+            echo "::error title=kernelpatch::kptools is not an ELF binary"; exit 1; }
 
           img_sha="$(sha256sum "$TMP/kpimg" | awk '{print $1}')"
           tools_sha="$(sha256sum "$TMP/kptools" | awk '{print $1}')"
