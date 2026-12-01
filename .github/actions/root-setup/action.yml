@@ -110,6 +110,18 @@ runs:
 
         clone_ok=0
         for attempt in 1 2 3; do
+          # Fast path: blobless clone. The forge occasionally refuses to serve
+          # objects for a just-pushed commit, so this is best-effort only.
+          if [ "$attempt" = 1 ]; then
+            wipe_dir "$directory" || break
+            if git -c http.postBuffer=524288000 clone \
+                 --filter=blob:none --no-checkout "$repo" "$directory" 2>/dev/null &&
+               git -C "$directory" checkout --detach "$expected_commit" >/dev/null 2>&1; then
+              clone_ok=1
+              break
+            fi
+            echo "partial clone unavailable, falling back to shallow+unshallow" >&2
+          fi
           for branch in builtin main dev master; do
             wipe_dir "$directory" || continue
             git clone --depth 1 --branch "$branch" "$repo" "$directory" 2>/dev/null || continue
