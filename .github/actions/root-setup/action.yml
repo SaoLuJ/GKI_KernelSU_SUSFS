@@ -86,14 +86,33 @@ runs:
           exit 1
         fi
 
-        # Partial clone: every commit and tree, no historical blobs. A plain
-        # --no-checkout clone pulls the entire history and routinely dies with
-        # "RPC failed; curl 56" on this remote, so filter and retry.
+        # Two clone strategies. A plain --no-checkout clone pulls the whole
+        # history and routinely dies with "RPC failed; curl 56" here, so try a
+        # blobless partial clone first. That one is fast but this remote
+        # advertises refs whose objects it will not serve for a freshly pushed
+        # commit ("upload-pack: not our ref" / "unable to read tree"), so fall
+        # back to a full clone instead of failing the whole build.
+        clone_try() {
+          local mode="$1"
+          rm -rf "$directory"
+          if [ "$mode" = partial ]; then
+            git -c http.postBuffer=524288000 clone \
+                --filter=blob:none --no-checkout "$repo" "$directory" || return 1
+          else
+            git -c http.postBuffer=524288000 clone \
+                --no-checkout "$repo" "$directory" || return 1
+          fi
+          git -C "$directory" checkout --detach "$expected_commit" || return 1
+        }
+
         clone_ok=0
         for attempt in 1 2 3; do
-          rm -rf "$directory"
-          if git -c http.postBuffer=524288000 clone \
-               --filter=blob:none --no-checkout "$repo" "$directory"; then
+          if clone_try partial; then
+            clone_ok=1
+            break
+          fi
+          echo "partial clone could not materialise $expected_commit (attempt ${attempt}), retrying with a full clone" >&2
+          if clone_try full; then
             clone_ok=1
             break
           fi
@@ -101,13 +120,9 @@ runs:
           sleep 15
         done
         if [ "$clone_ok" != 1 ]; then
-          echo "ERROR: could not clone $repo after 3 attempts" >&2
+          echo "ERROR: could not clone $repo at $expected_commit after 3 attempts" >&2
           exit 1
         fi
-        if ! git -C "$directory" cat-file -e "${expected_commit}^{commit}" 2>/dev/null; then
-          git -C "$directory" fetch --filter=blob:none origin "$expected_commit"
-        fi
-        git -C "$directory" checkout --detach "$expected_commit"
         actual_commit="$(git -C "$directory" rev-parse HEAD)"
         if [ "$actual_commit" != "$expected_commit" ]; then
           echo "Root commit mismatch: expected $expected_commit, got $actual_commit." >&2
