@@ -158,7 +158,7 @@ runs:
         # A single-branch clone has no origin/<other>, but KSU_VERSION is derived
         # from merge-base with origin/main; pull the remaining refs (objects are
         # already local, so this is cheap) so the count stays correct.
-        git -C "$directory" fetch origin '+refs/heads/*:refs/remotes/origin/*' >/dev/null 2>&1 || true
+        git -C "$directory" fetch --depth 1 origin '+refs/heads/*:refs/remotes/origin/*' >/dev/null 2>&1 || true
         actual_commit="$(git -C "$directory" rev-parse HEAD)"
         if [ "$actual_commit" != "$expected_commit" ]; then
           echo "Root commit mismatch: expected $expected_commit, got $actual_commit." >&2
