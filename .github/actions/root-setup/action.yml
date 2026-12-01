@@ -92,10 +92,26 @@ runs:
         # pushed commit ("upload-pack: not our ref" / "unable to read tree"),
         # while a plain full clone regularly dies with "curl 56" after ~15 min.
         # Shallow + unshallow takes under a minute and always lands the objects.
+        # rm -rf alone leaves "Directory not empty" behind on this runner when a
+        # previous clone died mid-write; drop permissions and retry.
+        wipe_dir() {
+          local d="$1" i
+          for i in 1 2 3; do
+            rm -rf "$d" 2>/dev/null || true
+            [ -e "$d" ] || return 0
+            chmod -R u+rwX "$d" 2>/dev/null || true
+            sleep 2
+          done
+          rm -rf "$d" 2>/dev/null || true
+          [ -e "$d" ] || return 0
+          echo "ERROR: cannot clear $d" >&2
+          return 1
+        }
+
         clone_ok=0
         for attempt in 1 2 3; do
           for branch in main builtin dev master; do
-            rm -rf "$directory"
+            wipe_dir "$directory" || continue
             git clone --depth 1 --branch "$branch" "$repo" "$directory" 2>/dev/null || continue
             git -C "$directory" fetch --unshallow --tags >/dev/null 2>&1 || true
             if git -C "$directory" checkout --detach "$expected_commit" >/dev/null 2>&1; then
@@ -105,7 +121,7 @@ runs:
           done
           [ "$clone_ok" = 1 ] && break
           echo "attempt ${attempt}: no branch carried $expected_commit, retrying with a full clone" >&2
-          rm -rf "$directory"
+          wipe_dir "$directory" || break
           if git clone --no-checkout "$repo" "$directory" &&
              git -C "$directory" checkout --detach "$expected_commit"; then
             clone_ok=1
