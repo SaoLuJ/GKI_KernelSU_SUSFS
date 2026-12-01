@@ -110,21 +110,9 @@ runs:
 
         clone_ok=0
         for attempt in 1 2 3; do
-          # Fast path: blobless clone. The forge occasionally refuses to serve
-          # objects for a just-pushed commit, so this is best-effort only.
-          if [ "$attempt" = 1 ]; then
-            wipe_dir "$directory" || break
-            if git -c http.postBuffer=524288000 clone \
-                 --filter=blob:none --no-checkout "$repo" "$directory" 2>/dev/null &&
-               git -C "$directory" checkout --detach "$expected_commit" >/dev/null 2>&1; then
-              clone_ok=1
-              break
-            fi
-            echo "partial clone unavailable, falling back to shallow+unshallow" >&2
-          fi
           for branch in builtin main dev master; do
             wipe_dir "$directory" || continue
-            git clone --depth 1 --branch "$branch" "$repo" "$directory" 2>/dev/null || continue
+            timeout 300 git clone --depth 1 --branch "$branch" "$repo" "$directory" 2>/dev/null || continue
             # The pin is normally the branch tip, and KSU_VERSION comes from the
             # forge API's commit count, so a depth-1 clone is often enough -
             # skip the expensive unshallow when the tip already matches.
@@ -135,7 +123,7 @@ runs:
               clone_ok=1
               break
             fi
-            git -C "$directory" fetch --unshallow --tags >/dev/null 2>&1 || true
+            timeout 420 git -C "$directory" fetch --unshallow --tags >/dev/null 2>&1 || true
             if git -C "$directory" checkout --detach "$expected_commit" >/dev/null 2>&1; then
               clone_ok=1
               break
@@ -144,7 +132,7 @@ runs:
           [ "$clone_ok" = 1 ] && break
           echo "attempt ${attempt}: no branch carried $expected_commit, retrying with a full clone" >&2
           wipe_dir "$directory" || break
-          if git clone --no-checkout "$repo" "$directory" &&
+          if timeout 900 git clone --no-checkout "$repo" "$directory" &&
              git -C "$directory" checkout --detach "$expected_commit"; then
             clone_ok=1
             break
