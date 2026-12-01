@@ -227,6 +227,7 @@ jobs:
         with:
           flavor: ${{ inputs.root_flavor }}
           commit: ${{ inputs.root_commit }}
+
       - name: Fix selinux_state compat probe
         # security.h still declares struct selinux_state on 6.4+, but
         # avc_has_perm() dropped the argument, so the probe over-credits the tree
@@ -346,6 +347,7 @@ jobs:
       - name: Baseband Guard
         if: (contains(inputs.feature_set, 'BBG') || inputs.feature_set == 'All')
         uses: ./.github/actions/bbg
+
       - name: BBG retry su/ksu sid resolution
         if: contains(inputs.feature_set, 'BBG') || inputs.feature_set == 'All'
         shell: bash
