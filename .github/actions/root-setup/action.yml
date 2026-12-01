@@ -129,6 +129,9 @@ runs:
             # forge API's commit count, so a depth-1 clone is often enough -
             # skip the expensive unshallow when the tip already matches.
             if [ "$(git -C "$directory" rev-parse HEAD 2>/dev/null)" = "$expected_commit" ]; then
+              # version.mk unshallows on sight, which costs ~20 min here; the
+              # version comes from the API anyway, so drop the marker.
+              rm -f "$directory/.git/shallow"
               clone_ok=1
               break
             fi
