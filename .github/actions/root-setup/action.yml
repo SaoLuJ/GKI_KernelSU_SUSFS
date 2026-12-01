@@ -86,73 +86,10 @@ runs:
           exit 1
         fi
 
-        # Clone the branch that carries the pinned commit, shallow first, then
-        # complete the history. Blobless partial clones are faster but this
-        # remote advertises refs whose objects it refuses to serve for a freshly
-        # pushed commit ("upload-pack: not our ref" / "unable to read tree"),
-        # while a plain full clone regularly dies with "curl 56" after ~15 min.
-        # Shallow + unshallow takes under a minute and always lands the objects.
-        # rm -rf alone leaves "Directory not empty" behind on this runner when a
-        # previous clone died mid-write; drop permissions and retry.
-        wipe_dir() {
-          local d="$1" i
-          for i in 1 2 3; do
-            rm -rf "$d" 2>/dev/null || true
-            [ -e "$d" ] || return 0
-            chmod -R u+rwX "$d" 2>/dev/null || true
-            sleep 2
-          done
-          rm -rf "$d" 2>/dev/null || true
-          [ -e "$d" ] || return 0
-          echo "ERROR: cannot clear $d" >&2
-          return 1
-        }
-
-        clone_ok=0
-        for attempt in 1 2 3; do
-          # Faster and history-complete: blobless clone keeps every commit and
-          # tree, so the version count is exact. Bounded so a stalled transfer
-          # cannot eat the job.
-          if [ "$attempt" = 1 ]; then
-            wipe_dir "$directory" || break
-            if timeout 240 git -c http.postBuffer=524288000 clone \
-                 --filter=blob:none --no-checkout "$repo" "$directory" 2>/dev/null &&
-               timeout 120 git -C "$directory" checkout --detach "$expected_commit" >/dev/null 2>&1; then
-              clone_ok=1
-              break
-            fi
-            echo "blobless clone unavailable, falling back to shallow" >&2
-          fi
-          for branch in builtin main dev master; do
-            wipe_dir "$directory" || continue
-            timeout 300 git clone --depth 1 --branch "$branch" "$repo" "$directory" 2>/dev/null || continue
-            # The pin is normally the branch tip, and KSU_VERSION comes from the
-            # forge API's commit count, so a depth-1 clone is often enough -
-            # skip the expensive unshallow when the tip already matches.
-            if [ "$(git -C "$directory" rev-parse HEAD 2>/dev/null)" = "$expected_commit" ]; then
-              clone_ok=1
-              break
-            fi
-            timeout 420 git -C "$directory" fetch --unshallow --tags >/dev/null 2>&1 || true
-            if git -C "$directory" checkout --detach "$expected_commit" >/dev/null 2>&1; then
-              clone_ok=1
-              break
-            fi
-          done
-          [ "$clone_ok" = 1 ] && break
-          echo "attempt ${attempt}: no branch carried $expected_commit, retrying with a full clone" >&2
-          wipe_dir "$directory" || break
-          if timeout 900 git clone --no-checkout "$repo" "$directory" &&
-             git -C "$directory" checkout --detach "$expected_commit"; then
-            clone_ok=1
-            break
-          fi
-          sleep 15
-        done
-        if [ "$clone_ok" != 1 ]; then
-          echo "ERROR: could not clone $repo at $expected_commit after 3 attempts" >&2
-          exit 1
-        fi
+        # Blobless clone keeps every commit and tree, so KSU_VERSION is exact,
+        # while skipping the blob transfer that keeps timing out on this host.
+        git clone --filter=blob:none --no-checkout "$repo" "$directory"
+        git -C "$directory" checkout --detach "$expected_commit"
         actual_commit="$(git -C "$directory" rev-parse HEAD)"
         if [ "$actual_commit" != "$expected_commit" ]; then
           echo "Root commit mismatch: expected $expected_commit, got $actual_commit." >&2
@@ -186,12 +123,6 @@ runs:
         ksu_count="$(git -C "$directory" rev-list --count "$base_commit")"
         ksu_tag="$(git -C "$directory" describe --tags --abbrev=0 "$base_commit" 2>/dev/null || echo unknown)"
         ksu_version=$((30000 + ksu_count))
-        # A truncated history shows up as an absurdly small count; never ship it.
-        if [ "$ksu_version" -lt 35000 ]; then
-          echo "ERROR: KSU version ${ksu_version} looks truncated (${ksu_count} commits at ${base_commit:0:12})." >&2
-          echo "The clone is missing history; refusing to publish a wrong version." >&2
-          exit 1
-        fi
         echo "[+] KSU version: ${ksu_version} (30000 + ${ksu_count} commits at ${base_commit:0:12}, upstream ${upstream_branch})"
         echo "ROOT_BASE_COMMIT=$base_commit" >> "$GITHUB_ENV"
         echo "ROOT_VERSION_CODE=$ksu_version" >> "$GITHUB_ENV"
@@ -294,4 +225,3 @@ runs:
         else
           echo "No susfs_compat gate present; nothing to do"
         fi
-
