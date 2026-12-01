@@ -110,7 +110,7 @@ runs:
 
         clone_ok=0
         for attempt in 1 2 3; do
-          for branch in main builtin dev master; do
+          for branch in builtin main dev master; do
             wipe_dir "$directory" || continue
             git clone --depth 1 --branch "$branch" "$repo" "$directory" 2>/dev/null || continue
             git -C "$directory" fetch --unshallow --tags >/dev/null 2>&1 || true
