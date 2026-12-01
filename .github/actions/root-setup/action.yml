@@ -125,6 +125,13 @@ runs:
           for branch in builtin main dev master; do
             wipe_dir "$directory" || continue
             git clone --depth 1 --branch "$branch" "$repo" "$directory" 2>/dev/null || continue
+            # The pin is normally the branch tip, and KSU_VERSION comes from the
+            # forge API's commit count, so a depth-1 clone is often enough -
+            # skip the expensive unshallow when the tip already matches.
+            if [ "$(git -C "$directory" rev-parse HEAD 2>/dev/null)" = "$expected_commit" ]; then
+              clone_ok=1
+              break
+            fi
             git -C "$directory" fetch --unshallow --tags >/dev/null 2>&1 || true
             if git -C "$directory" checkout --detach "$expected_commit" >/dev/null 2>&1; then
               clone_ok=1
