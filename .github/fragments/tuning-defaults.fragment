@@ -1,0 +1,5 @@
+# 由 vars.enable_tuning_defaults 控制是否启用（见 build.yml 的 tuning 步骤）
+# TCP 默认拥塞控制：cubic -> bbr
+CONFIG_DEFAULT_TCP_CONG="bbr"
+# ZRAM 默认压缩算法：lzo-rle -> lz4
+CONFIG_ZRAM_DEF_COMP_LZ4=y
