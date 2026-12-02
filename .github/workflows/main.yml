@@ -293,7 +293,7 @@ jobs:
             # 2026-12-01: f98f082 -> 27dd26e1, two commits on gki-android15-6.6:
             #   b41077f9 kernel: sus_path: Fix wrong logic for isolated process
             #   27dd26e1 KernelSU: Sync with upstream
-            [susfs_commit_android15_6_6]="27dd26e1"
+            [susfs_commit_android15_6_6]="27dd26e169d1ccec7b4d48bb2d157aaa90bb18a5"
             [susfs_commit_android16_6_12]="9b0b13f069673b9b07b713a5c66977de4d62b175"
           )
           # BakaSU keeps its own SUSFS pin set (kept separate so it can diverge
