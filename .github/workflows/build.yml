@@ -71,6 +71,10 @@ on:
         required: false
         type: boolean
         default: false
+      use_tuning_defaults:
+        required: false
+        type: boolean
+        default: false
       page_size:
         description: "ARM64 page size: 4k (default) or 16k (Kleaf --page_size)"
         required: false
@@ -258,7 +262,7 @@ jobs:
         # Optional: bbr as the default congestion control and lz4 as the default
         # zram compressor. Toggled by the repository variable
         # ENABLE_TUNING_DEFAULTS so one workflow can produce both variants.
-        if: inputs.root_flavor == 'sukisu-ultra' && vars.ENABLE_TUNING_DEFAULTS == 'true'
+        if: inputs.root_flavor == 'sukisu-ultra' && inputs.use_tuning_defaults
         shell: bash
         working-directory: ${{ github.workspace }}/kernel
         run: |
