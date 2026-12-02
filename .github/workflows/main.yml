@@ -290,7 +290,10 @@ jobs:
             [susfs_commit_android13_5_15]="c1d1da42b74771944207ec45aaceff9c57e84985"
             [susfs_commit_android14_5_15]="a293ab199ff84b7482d57ece06b4199411cd5c01"
             [susfs_commit_android14_6_1]="f76b81f2a6bf98e4029cc0c823c054edbec29803"
-            [susfs_commit_android15_6_6]="f98f08223bbf469cc0a1542166383d253557fc32"
+            # 2026-12-01: f98f082 -> 27dd26e1, two commits on gki-android15-6.6:
+            #   b41077f9 kernel: sus_path: Fix wrong logic for isolated process
+            #   27dd26e1 KernelSU: Sync with upstream
+            [susfs_commit_android15_6_6]="27dd26e1"
             [susfs_commit_android16_6_12]="9b0b13f069673b9b07b713a5c66977de4d62b175"
           )
           # BakaSU keeps its own SUSFS pin set (kept separate so it can diverge
@@ -585,53 +588,6 @@ jobs:
           git -C sources/nomount checkout --detach "${{ steps.resolve.outputs.nomount_commit }}"
           [ "$(git -C sources/nomount rev-parse HEAD)" = "${{ steps.resolve.outputs.nomount_commit }}" ] || \
             { echo "NoMount clone HEAD mismatch" >&2; exit 1; }
-
-  list-manager-apks:
-    needs: resolve-sources
-    if: "github.event_name == 'workflow_dispatch' && !inputs.test_release_notes && needs.resolve-sources.outputs.manager_list != ''"
-    runs-on: ubuntu-latest
-    outputs:
-      apk_list: ${{ steps.scan.outputs.apk_list }}
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Download and scan all manager APKs
-        id: scan
-        uses: ./.github/actions/list-manager-apks
-        with:
-          manager_list: ${{ needs.resolve-sources.outputs.manager_list }}
-
-      - name: Upload all manager APKs as one cross-blob
-        uses: actions/upload-artifact@v7
-        with:
-          name: manager-apks
-          path: manager_apks/
-          if-no-files-found: warn
-
-  publish-manager-artifacts:
-    needs: list-manager-apks
-    if: "github.event_name == 'workflow_dispatch' && !inputs.test_release_notes && needs.list-manager-apks.outputs.apk_list != '[]'"
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        item: ${{ fromJson(needs.list-manager-apks.outputs.apk_list) }}
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Download manager cross-blob
-        uses: actions/download-artifact@v7
-        with:
-          name: manager-apks
-          path: manager_apks
-          merge-multiple: true
-
-      - name: Upload ${{ matrix.item.apk }} as its own artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: ${{ matrix.item.apk }}
-          path: manager_apks/${{ matrix.item.apk }}
-          if-no-files-found: error
 
   build-nomount-module:
     needs: resolve-sources
