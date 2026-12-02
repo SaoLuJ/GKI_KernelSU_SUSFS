@@ -259,9 +259,11 @@ jobs:
             SukiSU-Ultra/kernel/feature/module_blacklist.c
 
       - name: Apply network/zram defaults
-        # Optional: bbr as the default congestion control and lz4 as the default
-        # zram compressor. Toggled by the repository variable
-        # ENABLE_TUNING_DEFAULTS so one workflow can produce both variants.
+        # Optional variant: bbr as the default congestion control and lz4 as the
+        # default zram compressor. TCP is a plain string symbol, so a defconfig
+        # fragment is enough. ZRAM_DEF_COMP is a *choice*, and Kleaf drops choice
+        # members while validating the defconfig, so flip the Kconfig default
+        # instead - that survives regardless of the fragment merge order.
         if: inputs.root_flavor == 'sukisu-ultra' && inputs.use_tuning_defaults
         shell: bash
         working-directory: ${{ github.workspace }}/kernel
@@ -270,6 +272,16 @@ jobs:
           python3 "${{ github.workspace }}/.github/scripts/append_fragment.py" \
             "${{ github.workspace }}/.github/fragments/tuning-defaults.fragment" \
             --dest wild_defconfig.fragment --label tuning-defaults
+
+          ZRAM_KC="common/drivers/block/zram/Kconfig"
+          if [ ! -f "$ZRAM_KC" ]; then
+            echo "::error title=tuning::missing $ZRAM_KC"; exit 1
+          fi
+          sed -i -E 's/^([[:space:]]*)default ZRAM_DEF_COMP_LZORLE$/\1default ZRAM_DEF_COMP_LZ4/' "$ZRAM_KC"
+          if ! grep -qE '^[[:space:]]*default ZRAM_DEF_COMP_LZ4$' "$ZRAM_KC"; then
+            echo "::error title=tuning::zram default not switched to lz4"; exit 1
+          fi
+          echo "zram Kconfig default -> LZ4"
 
       - name: Align gki_defconfig with KPM selects
         # KPM now selects KALLSYMS/KALLSYMS_ALL; a selected symbol is dropped by
