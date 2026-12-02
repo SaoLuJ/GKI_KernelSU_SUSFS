@@ -254,6 +254,19 @@ jobs:
           grep -q "module_param_cb(block_modules, &block_modules_param_ops, NULL, 0);" \
             SukiSU-Ultra/kernel/feature/module_blacklist.c
 
+      - name: Apply network/zram defaults
+        # Optional: bbr as the default congestion control and lz4 as the default
+        # zram compressor. Toggled by the repository variable
+        # ENABLE_TUNING_DEFAULTS so one workflow can produce both variants.
+        if: inputs.root_flavor == 'sukisu-ultra' && vars.ENABLE_TUNING_DEFAULTS == 'true'
+        shell: bash
+        working-directory: ${{ github.workspace }}/kernel
+        run: |
+          set -euo pipefail
+          python3 "${{ github.workspace }}/.github/scripts/append_fragment.py" \
+            "${{ github.workspace }}/.github/fragments/tuning-defaults.fragment" \
+            --dest wild_defconfig.fragment --label tuning-defaults
+
       - name: Align gki_defconfig with KPM selects
         # KPM now selects KALLSYMS/KALLSYMS_ALL; a selected symbol is dropped by
         # savedefconfig, so the stock gki_defconfig line makes Kleaf's check fail.
