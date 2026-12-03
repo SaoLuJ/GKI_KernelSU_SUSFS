@@ -19,14 +19,14 @@
 
 | 项 | 值 |
 |---|---|
-| 内核 KSU 版本 | `35127`（`dmesg \| grep 'welcome to KernelSU'` 可查） |
-| 上游提交 | `dc687a3`（SukiSU-Nova `builtin` 分支） |
-| 内核版本串 | `6.6.118-android15-8-gf72a02f47f4b-abogki551678766-4k`（与原厂**一字不差**） |
-| SUSFS | `f98f082`（v2.4.0，builtin / GKI） |
+| 内核 KSU 版本 | `35134`（`dmesg \| grep 'welcome to KernelSU'` 可查） |
+| 上游提交 | `ff3502b`（SukiSU-Nova `builtin` 分支，2026-12-01） |
+| 内核版本串 | `6.6.118-android15-8-gf72a02f47f4-abogki551678766-4k`（与原厂**一字不差**） |
+| SUSFS | `27dd26e1`（v2.4.0，`gki-android15-6.6`，2026-11-28） |
 | BBG | `48d9fde`（已修 `su` / `ksu` 域识别） |
-| NoMount | `87b0596` |
+| NoMount | 跟随上游 `dev` 分支（构建时解析并记录实际 SHA） |
 | KPM | `kpm-ci` 滚动 tag，ABI 2，内核侧默认启用 |
-| 管理器 | `com.sukisu.nova`，与内核版本同号时为最佳搭配 |
+| 管理器 | `com.sukisu.nova`；**不再随产物分发 APK**（见第五节） |
 
 最新产物见 [Releases](https://github.com/p90rushb666/GKI_KernelSU_SUSFS/releases)。
 
@@ -51,7 +51,7 @@
 | 功能 | 状态 | 说明 |
 |---|---|---|
 | SUSFS | ✅ v2.4.0 | builtin / GKI，路径、挂载、kstat、uname、cmdline 全量 |
-| BBG（Baseband Guard） | ✅ | 关键分区写入保护，`u:r:ksu:s0` 识别正常，`chmod persist` 被拦截 |
+| BBG（Baseband Guard） | ✅ | 关键分区写入保护，`u:r:ksu:s0` 识别正常 |
 | KPM | ✅ ABI 2 | 静态注入 KernelPatch，管理器可加载 `.kpm` |
 | NoMount | ✅ | 同步上游 `dev` |
 | DroidSpaces | ✅ | 完整支持 |
@@ -66,10 +66,23 @@
 
 春秋 / 小骨 / duck / maple / Luna —— 当前版本全绿。
 
-> 上一版（35127 初版）maple 曾报 `path_quorum_confirmed: /sys/module/kernelsu`，
+> 早期版本 maple 曾报 `path_quorum_confirmed: /sys/module/kernelsu`，
 > 原因是上游把 `block_modules` 参数的 sysfs 权限从 `0` 改成了 `0440`，
 > 内核因此为内置模块建出 `/sys/module/kernelsu`（`755 root:root`，普通应用可 `stat`）。
 > 本仓库在构建期把权限改回 `0`，目录不再生成。详见「构建期补丁」第 3 条。
+
+### 性能相关：三个「听起来不错」但实测无效的优化
+
+这些结论来自 2026-12-02 在真机上的对照测试，记录在此避免重复踩坑。
+
+| 想法 | 结论 | 依据 |
+|---|---|---|
+| 把默认拥塞控制改成 BBR | **无收益** | 刷入 `DEFAULT_TCP_CONG="cubic"` 的内核后，开机仍是 `bbr`；`/vendor/etc`、`/system/etc`、模块目录都找不到写它的文件，是 ROM 自己在运行时设的 |
+| 把 ZRAM 默认算法改成 lz4 | **负收益** | 同负载对比：压缩比 2.24× vs 2.26×（几乎持平），但 `mem_used` 高 3.7 个百分点，2.4 GB 内容多吃约 150 MB；瓶颈是 zsmalloc 的页级开销，不是压缩率 |
+| 用 Kconfig 改 ZRAM 默认值 | **对本机无效** | `zram.ko` 来自 `/system_dlkm` 分区（系统预置模块），不在 `boot.img` 里；改内核配置只影响我们自己编的那个模块，而它根本不会被加载 |
+
+> 因此默认产物保持 `cubic` / `lzo-rle`。工作流里仍保留 `use_tuning_defaults` 开关（见第七节），
+> 但它只对「zram 编进内核」的机型有意义。
 
 ---
 
@@ -90,23 +103,28 @@
 
 ## 五、下载
 
-- **GitHub Releases**：每个版本一个 tag，附件包含 `boot` / `AnyKernel3` / `NoMount` / 管理器
+- **GitHub Releases**：每个版本一个 tag，附件包含 `boot` / `AnyKernel3` / `NoMount`
 - **Actions 产物**：最新一次成功 run 的 Artifacts
+
+> **本仓库不再产出管理器 APK。** 官方 CI 的管理器包版本落后于内核、体积 20 MB 左右，
+> 对刷机没有任何作用，因此相关 job 已移除。管理器请从
+> [SukiSU-Nova 发布页](https://git.zako.shirkneko.top:20004/shirkneko/SukiSU/releases) 自取最新版。
 
 本地归档命名规则（构建时间精确到分钟 + 上游提交前 7 位）：
 
 ```
-Release/20261130-2347-dc687a3/
-├── boot_20261130-2347_6.6.118.img
-├── AnyKernel3_20261130-2347_6.6.118.zip
-├── NoMount-Metamodule-v2.3.1-87b0596.zip
-├── Manager_SukiSU_Nova_35115_arm64-v8a.apk
-├── 更新说明.md
-└── SHA256SUMS.txt
+Release/20261202-交付/
+├── stock/                     与原厂一致（cubic / lzo-rle）
+│   ├── boot_20261202-1917_6.6.118.img
+│   ├── AnyKernel3_20261202-1917_6.6.118.zip
+│   ├── NoMount-Metamodule-v2.3.1-150b7ea.zip
+│   ├── 与官方差异.md
+│   ├── MANIFEST.txt
+│   └── SHA256SUMS.txt
+└── bbr-lz4/                   实验变体（已实测无收益，留档）
 ```
 
-> ⚠️ Actions 里的 `SukiSU_v4.x_...-release.apk` 包名是 `com.sukisu.ultra`，
-> **不是**本内核预期的那条线，装了会并存且拿不到授权，请勿使用。
+每个交付目录都带 `与官方差异.md`，逐条列出与上游默认产物的不同之处。
 
 ---
 
@@ -127,7 +145,7 @@ ls -l /init.real           # 存在 = init_boot 被 LKM 改过
 
 ```bash
 adb reboot bootloader
-fastboot flash boot boot_20261130-2347_6.6.118.img
+fastboot flash boot boot_20261202-1917_6.6.118.img
 fastboot reboot
 ```
 
@@ -146,6 +164,15 @@ fastboot flash boot boot_stock.img     # 回滚
 
 升级直接重刷 `boot` 或 AK3，**不需要清数据、不需要重装模块**。
 
+### 刷后自检
+
+```bash
+su -c "dmesg | grep 'welcome to KernelSU'"     # 版本号
+su -c "cat /proc/version"                      # 内核串
+su -c "ls /sys/module | grep -c kernelsu"      # 应为 0
+su -c "cat /sys/block/zram0/comp_algorithm"    # 应为 [lzo-rle]
+```
+
 ---
 
 ## 七、自行构建
@@ -158,26 +185,42 @@ fastboot flash boot boot_stock.img     # 回滚
 | `kernel_build_version` | `6.6.x-android15` |
 | `os_patch_level` | `118` |
 | `page_size` | `4k` |
-| `brand_name` | `gf72a02f47f4b-abogki551678766-4k` |
+| `brand_name` | `gf72a02f47f4-abogki551678766-4k` |
 | `keep_kmi` | `true` |
+| `commit_mode` | `verified` |
 | `root_flavor` | `SukiSU-Ultra` |
 | `use_susfs` / `use_nomount` / `use_bbg` | `true` |
 | `use_net` / `use_ds` / `use_usba` / `use_ntsync` / `use_ptrace` / `use_unicode` / `use_misc` | `true` |
 | `use_perf` | `false` |
+| `use_tuning_defaults` | `false` |
 
 > `brand_name` 不能留空：留空会被 GitHub 当成"未填"，回退成 `Wild`，
 > 编出 `...-android15-8-Wild`，自带指纹。必须是原厂后半段。
 
-构建约 20–25 分钟（root 仓库用部分克隆，1 分钟级；内核编译 12–14 分钟）。
+构建约 20–25 分钟（root 仓库用 blobless 克隆，1–2 分钟；内核编译 12–14 分钟）。
+
+### 关于 `use_tuning_defaults`
+
+打开后会在构建期把 `CONFIG_DEFAULT_TCP_CONG` 设为 `bbr`、并把 `drivers/block/zram/Kconfig`
+的默认压缩算法改成 `LZ4`。
+
+注意两个实现细节：
+
+- TCP 是普通字符串符号，走 defconfig fragment 直接生效
+- ZRAM 的算法是 Kconfig **choice** 符号，Kleaf 校验 defconfig 时会丢弃 choice 成员行，
+  所以只能改 `Kconfig` 里的 `default`，在 fragment 里怎么写都不生效
+
+如第三节所述，这两项在本机都无实际收益（ROM 已设 bbr、zram 模块来自系统分区），
+默认关闭；保留开关是为了将来换机型或上游改变模块布局时可用。
 
 ### 关于 KernelPatch 的校验
 
-`kpm-ci` 是**滚动 tag**，上游会原地覆盖资产（实测 `#30` → `#75`）。因此本仓库不再钉死
+`kpm-ci` 是**滚动 tag**，上游会原地覆盖资产。因此本仓库不再钉死
 `kpimg` 的哈希，而是：
 
-1. 校验 `kpimg` / `kptools` 是合法 ARM64 ELF
-2. 用同一个 release 里的 `SHA256SUMS` 校验 `.ko` 集合（`--ignore-missing`）
-3. 把实际哈希写进构建报告 `kernelpatch.txt`，可回溯
+1. 校验 `kpimg` / `kptools` 是合法 ARM64 ELF（`kpimg` 需带 `KP1` 容器头）
+2. 用同一个 release 里的 `SHA256SUMS` 校验覆盖到的文件（`--ignore-missing`）
+3. 把实际哈希写进构建报告，可回溯
 
 需要严格锁定某个二进制时，把 `KPIMG_SHA256` / `KPTOOLS_SHA256` 填上即可（留空 = 接受重建）。
 
@@ -187,14 +230,24 @@ fastboot flash boot boot_stock.img     # 回滚
 
 | 文件 | 改动 | 目的 |
 |---|---|---|
-| `.github/actions/root-setup/action.yml` | 上游指向自建 Forgejo、分支 `builtin`；克隆改为 `--filter=blob:none` + 三次重试 | GitHub 镜像滞后；全量克隆会 `curl 56` 断线且要 15 分钟 |
-| `.github/workflows/build.yml` | `PIN_SUKISU_ULTRA` 锁定上游提交 | 升级上游只改这一行 |
-| 同上 | 新增「Align gki_defconfig with KPM selects」 | 补丁 2 |
+| `.github/actions/root-setup/action.yml` | 上游指向自建 Forgejo、分支 `builtin`；克隆改为 `--filter=blob:none` | GitHub 镜像滞后；全量克隆会 `curl 56` 断线且要 15 分钟 |
+| `.github/workflows/main.yml` | `PIN_SUKISU_ULTRA` / `PIN_SUSFS_SUKISU_ULTRA` 两张表锁定上游提交 | 升级上游只改这两处；**注意 sukisu-ultra 用的是专属那张表** |
+| 同上 | 移除 `list-manager-apks` / `publish-manager-artifacts` 两个 job | 不再产出管理器 APK |
+| 同上 | 新增 `use_tuning_defaults` 输入，透传到 `prepare.yml` → `build.yml` | 一条工作流可产出两种变体，且可并行 |
+| `.github/workflows/build.yml` | 新增「Enable KPM for SukiSU-Ultra」 | 打开 `CONFIG_KPM` |
 | 同上 | 新增「Fix selinux_state compat probe」 | 补丁 1 |
 | 同上 | 新增「Hide the built-in module from sysfs」 | 补丁 3 |
-| 同上 | KPM 注入校验改为 ELF + `SHA256SUMS` + 记录实际哈希 | 上游重建资产不再打断构建 |
+| 同上 | 新增「Align gki_defconfig with KPM selects」 | 补丁 2 |
+| 同上 | 新增「Apply network/zram defaults」（可选） | `use_tuning_defaults` 的实现 |
+| 同上 | 新增「BBG retry su/ksu sid resolution」 | BBG 域识别重试 |
+| 同上 | 新增「Inject KernelPatch for KPM」 | 静态注入 `kpimg` + 校验 |
 | `.github/scripts/ksu_fix_selinux_state_probe.py` | 新增 | 补丁 1 实现 |
 | `.github/scripts/ksu_hide_block_modules_param.py` | 新增 | 补丁 3 实现 |
+| `.github/fragments/tuning-defaults.fragment` | 新增 | 可选的 bbr / lz4 默认值 |
+
+> 改 CI 的原则：**以上游原文为基线，只做最小增删**。早期曾因一处手抄错误的 SHA
+> 叠加出多层重试/超时逻辑，事后全部回退重建。新增步骤后必须过
+> `yaml.safe_load` + 每个 `run:` 块 `bash -n`，再触发构建。
 
 ---
 
@@ -204,9 +257,11 @@ fastboot flash boot boot_stock.img     # 回滚
 内核只开 `CONFIG_KPM=y` 不够，KPM 引擎在 KernelPatch（`kpimg`）里。本仓库在打包前静态注入，
 若显示不支持，看构建日志的 `Inject KernelPatch` 步骤。
 
-**Q：内核 35127 和管理器版本号对不上？**
-现在的计数是 `30000 + 提交数 - 4001`，与上游发布号同源；管理器若更新到更新的一版
-（如 35127 之后的构建），也不必严格相等 —— **包名 `com.sukisu.nova` 对得上才关键**。
+**Q：内核版本号和管理器版本号对不上？**
+内核侧 `KSU_VERSION` 由 `30000 + 上游 main 提交数 + 996` 决定；管理器若更新到更新的一版，
+不必严格相等 —— **包名 `com.sukisu.nova` 对得上才关键**。
+注意：构建日志里 `[+] KSU version:` 打印的是 merge-base 计数（不生效），
+真实值看 `-- SukiSU version:` 那一行。
 
 **Q：能不能装 `com.sukisu.ultra` 那个管理器？**
 不建议。内核里写死的预期包名是 `com.sukisu.nova`，装另一个包会并存，且可能拿不到授权。
@@ -223,6 +278,9 @@ OTA 会覆盖 `boot` 分区，重刷本内核即可，数据不受影响。
 **Q：`/sys/module/kernelsu` 还存在吗？**
 不存在。`block_modules` 的 `perm` 改回 `0` 后内核不会创建该目录，
 `ls /sys/module | grep kernelsu` 应为空。
+
+**Q：为什么 `free -m` 显示的可用内存那么少？**
+安卓上 `free` 不会把缓存算进可用值，看 `MemAvailable`（`/proc/meminfo`）或直接用 Scene。
 
 ---
 
